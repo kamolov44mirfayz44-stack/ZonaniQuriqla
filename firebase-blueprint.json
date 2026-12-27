@@ -1,0 +1,286 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Publicly scoped user account metadata without PII",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "district": { "type": "string", "maxLength": 100 },
+        "mahalla": { "type": "string", "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "language": { "type": "string", "enum": ["uz", "ru", "en"] },
+        "role": { "type": "string", "enum": ["user", "moderator", "authority", "admin"] },
+        "suspended": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "region", "language", "role", "suspended", "createdAt", "updatedAt"]
+    },
+    "ProfilePrivate": {
+      "title": "ProfilePrivate",
+      "description": "Isolated PII document for user contact details",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "RoleGrant": {
+      "title": "RoleGrant",
+      "description": "Server-trusted RBAC assignment managed strictly by admins",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["moderator", "authority", "admin"] },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "grantedBy", "updatedAt"]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "Official or clearly marked demo emergency alerts",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["earthquake", "fire", "flood", "severe_weather", "road_closure", "other"] },
+        "region": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "locationName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "description": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "sourceOrg": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "sourceUrl": { "type": "string", "maxLength": 400 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "demo", "unverified"] },
+        "riskLevel": { "type": "string", "enum": ["high", "warning", "safe", "unknown"] },
+        "recommendedActions": { "type": "array", "description": "Up to 10 concise safety action steps" },
+        "published": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "region", "locationName", "lat", "lng", "radiusMeters", "description", "sourceOrg", "verificationStatus", "riskLevel", "recommendedActions", "published", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HazardReport": {
+      "title": "HazardReport",
+      "description": "User-submitted hazard report requiring moderation before publication",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["earthquake", "fire", "flood", "severe_weather", "road_closure", "other"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "locationName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "incidentDate": { "type": "string", "maxLength": 40 },
+        "contactInfo": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "under_review", "verified", "rejected"] },
+        "moderationNotes": { "type": "string", "maxLength": 800 },
+        "duplicateOfId": { "type": "string", "maxLength": 128 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "category", "description", "region", "locationName", "lat", "lng", "incidentDate", "status", "isDemo", "createdAt", "updatedAt"]
+    },
+    "SafeLocation": {
+      "title": "SafeLocation",
+      "description": "Verified or demo emergency shelters, hospitals, fire stations, and police stations",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["shelter", "hospital", "fire_station", "police_station", "assistance_point"] },
+        "region": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "address": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "phone": { "type": "string", "maxLength": 40 },
+        "services": { "type": "array", "description": "Up to 10 services offered" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "demo", "unverified"] },
+        "sourceOrg": { "type": "string", "maxLength": 160 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "type", "region", "address", "lat", "lng", "services", "verificationStatus", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EvacuationRoute": {
+      "title": "EvacuationRoute",
+      "description": "Authority-approved evacuation corridors displayed on the interactive map",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "authorityName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 800 },
+        "waypoints": { "type": "array", "description": "Up to 30 {lat, lng} coordinate objects" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "demo", "unverified"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "region", "authorityName", "waypoints", "verificationStatus", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EmergencyContact": {
+      "title": "EmergencyContact",
+      "description": "Country-configured emergency service phone numbers",
+      "type": "object",
+      "properties": {
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "countryName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "number": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "labelUz": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "labelRu": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "labelEn": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "descriptionUz": { "type": "string", "maxLength": 280 },
+        "descriptionRu": { "type": "string", "maxLength": 280 },
+        "descriptionEn": { "type": "string", "maxLength": 280 },
+        "priority": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["countryCode", "countryName", "number", "labelUz", "labelRu", "labelEn", "priority", "updatedAt"]
+    },
+    "SafetyGuide": {
+      "title": "SafetyGuide",
+      "description": "Multilingual educational preparedness guides",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["earthquake", "fire", "flood", "severe_weather", "road_emergency", "first_aid", "preparedness"] },
+        "titleUz": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "titleRu": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "summaryUz": { "type": "string", "maxLength": 400 },
+        "summaryRu": { "type": "string", "maxLength": 400 },
+        "summaryEn": { "type": "string", "maxLength": 400 },
+        "stepsUz": { "type": "array" },
+        "stepsRu": { "type": "array" },
+        "stepsEn": { "type": "array" },
+        "imageKey": { "type": "string", "maxLength": 64 },
+        "sourceOrg": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "titleUz", "titleRu", "titleEn", "summaryUz", "summaryRu", "summaryEn", "stepsUz", "stepsRu", "stepsEn", "updatedAt"]
+    },
+    "SavedLocation": {
+      "title": "SavedLocation",
+      "description": "Personal bookmarked locations inside user dashboard",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "locationRefId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "label", "region", "lat", "lng", "createdAt"]
+    },
+    "NotificationPreference": {
+      "title": "NotificationPreference",
+      "description": "Per-user regional and category alert notification preferences",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "browserEnabled": { "type": "boolean" },
+        "highRiskOnly": { "type": "boolean" },
+        "regions": { "type": "array" },
+        "categories": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "browserEnabled", "highRiskOnly", "regions", "categories", "updatedAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Append-only moderation and admin audit record",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetType", "summary", "createdAt"]
+    },
+    "PlatformMeta": {
+      "title": "PlatformMeta",
+      "description": "Site-wide announcement and last updated timestamp",
+      "type": "object",
+      "properties": {
+        "announcementUz": { "type": "string", "maxLength": 300 },
+        "announcementRu": { "type": "string", "maxLength": 300 },
+        "announcementEn": { "type": "string", "maxLength": 300 },
+        "dataMode": { "type": "string", "enum": ["demo", "live"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dataMode", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{uid}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Non-PII user profile settings"
+    },
+    "/profiles/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/ProfilePrivate" },
+      "description": "Owner-isolated PII contact record"
+    },
+    "/role_grants/{uid}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Protected RBAC role assignments"
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/Alert" },
+      "description": "Official and clearly marked demo emergency alerts"
+    },
+    "/hazard_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/HazardReport" },
+      "description": "User-submitted hazard reports pending moderation"
+    },
+    "/safe_locations/{locationId}": {
+      "schema": { "$ref": "#/entities/SafeLocation" },
+      "description": "Verified shelters, hospitals, fire and police stations"
+    },
+    "/evacuation_routes/{routeId}": {
+      "schema": { "$ref": "#/entities/EvacuationRoute" },
+      "description": "Authority-approved evacuation corridors"
+    },
+    "/emergency_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/EmergencyContact" },
+      "description": "Emergency hotline configurations per country"
+    },
+    "/safety_guides/{guideId}": {
+      "schema": { "$ref": "#/entities/SafetyGuide" },
+      "description": "Multilingual emergency preparedness guides"
+    },
+    "/saved_locations/{savedId}": {
+      "schema": { "$ref": "#/entities/SavedLocation" },
+      "description": "Personal bookmarked locations per user"
+    },
+    "/notification_preferences/{uid}": {
+      "schema": { "$ref": "#/entities/NotificationPreference" },
+      "description": "User regional and category alert subscriptions"
+    },
+    "/admin_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Immutable admin and moderator audit log"
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/PlatformMeta" },
+      "description": "Site-wide announcement and data freshness metadata"
+    }
+  }
+}

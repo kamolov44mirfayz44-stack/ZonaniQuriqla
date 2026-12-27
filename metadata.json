@@ -1,0 +1,6 @@
+{
+  "name": "SafeZone",
+  "description": "Global emergency safety platform for verified alerts, interactive hazard maps, safe locations, safety guides, and emergency response guidance.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

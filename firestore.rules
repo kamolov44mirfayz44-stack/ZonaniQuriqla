@@ -1,0 +1,467 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'kamolov44mirfayz44@gmail.com';
+    }
+
+    function hasRole(roles) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/role_grants/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/role_grants/$(request.auth.uid)).data.role in roles;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || hasRole(['admin']);
+    }
+
+    function isAuthorityOrAdmin() {
+      return isBootstrapAdmin() || hasRole(['admin', 'authority']);
+    }
+
+    function isStaff() {
+      return isBootstrapAdmin() || hasRole(['admin', 'moderator', 'authority']);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidWaypointList(arr) {
+      return arr is list && arr.size() >= 2 && arr.size() <= 30 &&
+        arr[0] is map && arr[0].keys().hasAll(['lat', 'lng']) &&
+        arr[0].lat is number && arr[0].lng is number;
+    }
+
+    // Entity validation blueprints
+    function isValidProfile(data) {
+      return isBoundedString(data.uid, 1, 128) &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isBoundedString(data.displayName, 1, 100) &&
+        isBoundedString(data.region, 1, 64) &&
+        (!('district' in data) || (data.district is string && data.district.size() <= 100)) &&
+        (!('mahalla' in data) || (data.mahalla is string && data.mahalla.size() <= 120)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500 && (data.photoUrl == '' || data.photoUrl.matches('^https?://.*')))) &&
+        data.language in ['uz', 'ru', 'en'] &&
+        data.role in ['user', 'moderator', 'authority', 'admin'] &&
+        data.suspended is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProfilePrivate(data) {
+      return isBoundedString(data.uid, 1, 128) &&
+        data.email is string && data.email.size() <= 200 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoleGrant(data) {
+      return isBoundedString(data.uid, 1, 128) &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.role in ['moderator', 'authority', 'admin'] &&
+        isBoundedString(data.grantedBy, 1, 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return isBoundedString(data.title, 3, 160) &&
+        data.category in ['earthquake', 'fire', 'flood', 'severe_weather', 'road_closure', 'other'] &&
+        isBoundedString(data.region, 1, 64) &&
+        isBoundedString(data.locationName, 2, 160) &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.radiusMeters is number && data.radiusMeters >= 0 && data.radiusMeters <= 500000 &&
+        isBoundedString(data.description, 5, 2000) &&
+        isBoundedString(data.sourceOrg, 2, 160) &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 400 && (data.sourceUrl == '' || data.sourceUrl.matches('^https?://.*')))) &&
+        data.verificationStatus in ['verified', 'demo', 'unverified'] &&
+        data.riskLevel in ['high', 'warning', 'safe', 'unknown'] &&
+        isBoundedStringList(data.recommendedActions, 10) &&
+        data.published is bool &&
+        data.isDemo is bool &&
+        (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 40)) &&
+        isBoundedString(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHazardReport(data) {
+      return isBoundedString(data.reporterUid, 1, 128) &&
+        data.reporterUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.category in ['earthquake', 'fire', 'flood', 'severe_weather', 'road_closure', 'other'] &&
+        isBoundedString(data.description, 10, 1500) &&
+        isBoundedString(data.region, 1, 64) &&
+        isBoundedString(data.locationName, 2, 160) &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500 && (data.photoUrl == '' || data.photoUrl.matches('^https?://.*')))) &&
+        isBoundedString(data.incidentDate, 1, 40) &&
+        (!('contactInfo' in data) || (data.contactInfo is string && data.contactInfo.size() <= 120)) &&
+        data.status in ['pending', 'under_review', 'verified', 'rejected'] &&
+        (!('moderationNotes' in data) || (data.moderationNotes is string && data.moderationNotes.size() <= 800)) &&
+        (!('duplicateOfId' in data) || (data.duplicateOfId is string && data.duplicateOfId.size() <= 128)) &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSafeLocation(data) {
+      return isBoundedString(data.name, 2, 160) &&
+        data.type in ['shelter', 'hospital', 'fire_station', 'police_station', 'assistance_point'] &&
+        isBoundedString(data.region, 1, 64) &&
+        isBoundedString(data.address, 3, 240) &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        isBoundedStringList(data.services, 10) &&
+        data.verificationStatus in ['verified', 'demo', 'unverified'] &&
+        (!('sourceOrg' in data) || (data.sourceOrg is string && data.sourceOrg.size() <= 160)) &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEvacuationRoute(data) {
+      return isBoundedString(data.name, 2, 160) &&
+        isBoundedString(data.region, 1, 64) &&
+        isBoundedString(data.authorityName, 2, 160) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 800)) &&
+        isValidWaypointList(data.waypoints) &&
+        data.verificationStatus in ['verified', 'demo', 'unverified'] &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmergencyContact(data) {
+      return isBoundedString(data.countryCode, 2, 8) &&
+        isBoundedString(data.countryName, 2, 80) &&
+        isBoundedString(data.number, 2, 20) &&
+        isBoundedString(data.labelUz, 2, 100) &&
+        isBoundedString(data.labelRu, 2, 100) &&
+        isBoundedString(data.labelEn, 2, 100) &&
+        (!('descriptionUz' in data) || (data.descriptionUz is string && data.descriptionUz.size() <= 280)) &&
+        (!('descriptionRu' in data) || (data.descriptionRu is string && data.descriptionRu.size() <= 280)) &&
+        (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 280)) &&
+        data.priority is number && data.priority >= 0 && data.priority <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSafetyGuide(data) {
+      return data.category in ['earthquake', 'fire', 'flood', 'severe_weather', 'road_emergency', 'first_aid', 'preparedness'] &&
+        isBoundedString(data.titleUz, 2, 140) &&
+        isBoundedString(data.titleRu, 2, 140) &&
+        isBoundedString(data.titleEn, 2, 140) &&
+        data.summaryUz is string && data.summaryUz.size() <= 400 &&
+        data.summaryRu is string && data.summaryRu.size() <= 400 &&
+        data.summaryEn is string && data.summaryEn.size() <= 400 &&
+        isBoundedStringList(data.stepsUz, 15) &&
+        isBoundedStringList(data.stepsRu, 15) &&
+        isBoundedStringList(data.stepsEn, 15) &&
+        (!('imageKey' in data) || (data.imageKey is string && data.imageKey.size() <= 64)) &&
+        (!('sourceOrg' in data) || (data.sourceOrg is string && data.sourceOrg.size() <= 160)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedLocation(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isBoundedString(data.label, 1, 120) &&
+        isBoundedString(data.region, 1, 64) &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('locationRefId' in data) || (data.locationRefId is string && data.locationRefId.size() <= 128)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotificationPref(data) {
+      return isBoundedString(data.uid, 1, 128) &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.browserEnabled is bool &&
+        data.highRiskOnly is bool &&
+        isBoundedStringList(data.regions, 20) &&
+        isBoundedStringList(data.categories, 10) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminLog(data) {
+      return isBoundedString(data.actorUid, 1, 128) &&
+        isBoundedString(data.action, 2, 80) &&
+        isBoundedString(data.targetType, 2, 60) &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+        isBoundedString(data.summary, 2, 400) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMeta(data) {
+      return data.dataMode in ['demo', 'live'] &&
+        (!('announcementUz' in data) || (data.announcementUz is string && data.announcementUz.size() <= 300)) &&
+        (!('announcementRu' in data) || (data.announcementRu is string && data.announcementRu.size() <= 300)) &&
+        (!('announcementEn' in data) || (data.announcementEn is string && data.announcementEn.size() <= 300)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Profiles (non-PII) + isolated private PII subcollection
+    match /profiles/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isStaff());
+      allow list: if isStaff();
+      allow create: if isValidId(uid) && isVerified() && isOwner(uid) &&
+        isValidProfile(incoming()) &&
+        incoming().keys().hasAll(['uid', 'displayName', 'region', 'language', 'role', 'suspended', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'region', 'district', 'mahalla', 'photoUrl', 'language', 'role', 'suspended', 'createdAt', 'updatedAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'user' &&
+        incoming().suspended == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isVerified() && isValidProfile(incoming()) && (
+        (isOwner(uid) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'region', 'district', 'mahalla', 'photoUrl', 'language', 'updatedAt'])) ||
+        (isAdmin() &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'suspended', 'displayName', 'region', 'district', 'mahalla', 'photoUrl', 'language', 'updatedAt']))
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
+        allow create: if isValidId(uid) && isValidId(docId) && isVerified() && isOwner(uid) &&
+          isValidProfilePrivate(incoming()) &&
+          incoming().keys().hasAll(['uid', 'email', 'updatedAt']) &&
+          incoming().keys().hasOnly(['uid', 'email', 'phone', 'updatedAt']) &&
+          incoming().uid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(docId) && isVerified() && isOwner(uid) &&
+          isValidProfilePrivate(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // Role grants (only Admin can write; users can read their own grant doc)
+    match /role_grants/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) && isAdmin() &&
+        isValidRoleGrant(incoming()) &&
+        incoming().keys().hasAll(['uid', 'role', 'grantedBy', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'role', 'grantedBy', 'updatedAt']) &&
+        incoming().uid == uid &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Official alerts (public reads only published alerts; staff reads all)
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(alertId) && isAuthorityOrAdmin() &&
+        isValidAlert(incoming()) &&
+        incoming().keys().hasAll(['title', 'category', 'region', 'locationName', 'lat', 'lng', 'radiusMeters', 'description', 'sourceOrg', 'verificationStatus', 'riskLevel', 'recommendedActions', 'published', 'isDemo', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'category', 'region', 'locationName', 'lat', 'lng', 'radiusMeters', 'description', 'sourceOrg', 'sourceUrl', 'verificationStatus', 'riskLevel', 'recommendedActions', 'published', 'isDemo', 'expiresAt', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(alertId) && isAuthorityOrAdmin() &&
+        isValidAlert(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'region', 'locationName', 'lat', 'lng', 'radiusMeters', 'description', 'sourceOrg', 'sourceUrl', 'verificationStatus', 'riskLevel', 'recommendedActions', 'published', 'isDemo', 'expiresAt', 'updatedAt']);
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+
+    // User-submitted hazard reports (PII protected; never public list)
+    match /hazard_reports/{reportId} {
+      allow get: if isValidId(reportId) && (isOwner(existing().reporterUid) || isStaff());
+      allow list: if isSignedIn() && (resource.data.reporterUid == request.auth.uid || isStaff());
+      allow create: if isValidId(reportId) && isVerified() &&
+        isValidHazardReport(incoming()) &&
+        incoming().keys().hasAll(['reporterUid', 'category', 'description', 'region', 'locationName', 'lat', 'lng', 'incidentDate', 'status', 'isDemo', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['reporterUid', 'category', 'description', 'region', 'locationName', 'lat', 'lng', 'photoUrl', 'incidentDate', 'contactInfo', 'status', 'moderationNotes', 'duplicateOfId', 'isDemo', 'createdAt', 'updatedAt']) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) && isVerified() && isValidHazardReport(incoming()) && (
+        (isStaff() &&
+          incoming().reporterUid == existing().reporterUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'moderationNotes', 'duplicateOfId', 'updatedAt'])) ||
+        (isOwner(existing().reporterUid) &&
+          existing().status == 'pending' &&
+          incoming().reporterUid == existing().reporterUid &&
+          incoming().status == existing().status &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['description', 'locationName', 'photoUrl', 'updatedAt']))
+      );
+      allow delete: if isValidId(reportId) && (isAdmin() || (isOwner(existing().reporterUid) && existing().status == 'pending'));
+    }
+
+    // Safe locations (public read; authority/admin write)
+    match /safe_locations/{locationId} {
+      allow get: if isValidId(locationId);
+      allow list: if true;
+      allow create: if isValidId(locationId) && isAuthorityOrAdmin() &&
+        isValidSafeLocation(incoming()) &&
+        incoming().keys().hasAll(['name', 'type', 'region', 'address', 'lat', 'lng', 'services', 'verificationStatus', 'isDemo', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'type', 'region', 'address', 'lat', 'lng', 'phone', 'services', 'verificationStatus', 'sourceOrg', 'isDemo', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(locationId) && isAuthorityOrAdmin() &&
+        isValidSafeLocation(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'region', 'address', 'lat', 'lng', 'phone', 'services', 'verificationStatus', 'sourceOrg', 'isDemo', 'updatedAt']);
+      allow delete: if isValidId(locationId) && isAdmin();
+    }
+
+    // Evacuation routes (public read; authority/admin write)
+    match /evacuation_routes/{routeId} {
+      allow get: if isValidId(routeId);
+      allow list: if true;
+      allow create: if isValidId(routeId) && isAuthorityOrAdmin() &&
+        isValidEvacuationRoute(incoming()) &&
+        incoming().keys().hasAll(['name', 'region', 'authorityName', 'waypoints', 'verificationStatus', 'isDemo', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'region', 'authorityName', 'description', 'waypoints', 'verificationStatus', 'isDemo', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(routeId) && isAuthorityOrAdmin() &&
+        isValidEvacuationRoute(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'authorityName', 'description', 'waypoints', 'verificationStatus', 'isDemo', 'updatedAt']);
+      allow delete: if isValidId(routeId) && isAdmin();
+    }
+
+    // Emergency contacts (always publicly readable for safety reliability)
+    match /emergency_contacts/{contactId} {
+      allow get: if isValidId(contactId);
+      allow list: if true;
+      allow create, update: if isValidId(contactId) && isAdmin() &&
+        isValidEmergencyContact(incoming()) &&
+        incoming().keys().hasAll(['countryCode', 'countryName', 'number', 'labelUz', 'labelRu', 'labelEn', 'priority', 'updatedAt']) &&
+        incoming().keys().hasOnly(['countryCode', 'countryName', 'number', 'labelUz', 'labelRu', 'labelEn', 'descriptionUz', 'descriptionRu', 'descriptionEn', 'priority', 'updatedAt']) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(contactId) && isAdmin();
+    }
+
+    // Safety guides (public educational read; admin write)
+    match /safety_guides/{guideId} {
+      allow get: if isValidId(guideId);
+      allow list: if true;
+      allow create, update: if isValidId(guideId) && isAdmin() &&
+        isValidSafetyGuide(incoming()) &&
+        incoming().keys().hasAll(['category', 'titleUz', 'titleRu', 'titleEn', 'summaryUz', 'summaryRu', 'summaryEn', 'stepsUz', 'stepsRu', 'stepsEn', 'updatedAt']) &&
+        incoming().keys().hasOnly(['category', 'titleUz', 'titleRu', 'titleEn', 'summaryUz', 'summaryRu', 'summaryEn', 'stepsUz', 'stepsRu', 'stepsEn', 'imageKey', 'sourceOrg', 'updatedAt']) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(guideId) && isAdmin();
+    }
+
+    // Saved locations (strictly owner-scoped)
+    match /saved_locations/{savedId} {
+      allow get: if isValidId(savedId) && isOwner(existing().userId);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(savedId) && isVerified() &&
+        isValidSavedLocation(incoming()) &&
+        incoming().keys().hasAll(['userId', 'label', 'region', 'lat', 'lng', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'label', 'region', 'lat', 'lng', 'locationRefId', 'createdAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(savedId) && isOwner(existing().userId);
+    }
+
+    // Notification preferences (strictly owner-scoped)
+    match /notification_preferences/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow create: if isValidId(uid) && isVerified() && isOwner(uid) &&
+        isValidNotificationPref(incoming()) &&
+        incoming().keys().hasAll(['uid', 'browserEnabled', 'highRiskOnly', 'regions', 'categories', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'browserEnabled', 'highRiskOnly', 'regions', 'categories', 'updatedAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isVerified() && isOwner(uid) &&
+        isValidNotificationPref(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['browserEnabled', 'highRiskOnly', 'regions', 'categories', 'updatedAt']);
+      allow delete: if isValidId(uid) && isOwner(uid);
+    }
+
+    // Admin activity logs (append-only, staff read, immutable)
+    match /admin_activity_logs/{logId} {
+      allow get: if isValidId(logId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(logId) && isStaff() &&
+        isValidAdminLog(incoming()) &&
+        incoming().keys().hasAll(['actorUid', 'action', 'targetType', 'summary', 'createdAt']) &&
+        incoming().keys().hasOnly(['actorUid', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Site meta and announcements (public read, admin write)
+    match /meta/{docId} {
+      allow get: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isAdmin() &&
+        isValidMeta(incoming()) &&
+        incoming().keys().hasAll(['dataMode', 'updatedAt']) &&
+        incoming().keys().hasOnly(['announcementUz', 'announcementRu', 'announcementEn', 'dataMode', 'updatedAt']) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+  }
+}
